@@ -5,7 +5,7 @@ repo: bitcoin
 
 language: Cpp
 ccs:
-- dergoegge
+- marcofleon
 
 engines:
 - LibFuzzer

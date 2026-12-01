@@ -46,12 +46,12 @@ async fn upload_file_to_repo(
         .branch("main")
         .author(CommitAuthor {
             name: "fuzzor".to_string(),
-            email: "niklas@brink.dev".to_string(),
+            email: "363525382+fuzz-bot@users.noreply.github.com".to_string(),
             date: None,
         })
         .commiter(CommitAuthor {
             name: "fuzzor".to_string(),
-            email: "niklas@brink.dev".to_string(),
+            email: "363525382+fuzz-bot@users.noreply.github.com".to_string(),
             date: None,
         })
         .send()
