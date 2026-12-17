@@ -103,9 +103,11 @@ impl FuzzamotoReproducer {
             .stderr(stderr)
             .env("RUST_LOG", "debug")
             .env("ASAN_OPTIONS", asan_options)
+            .process_group(0)
             .kill_on_drop(true)
             .spawn()
             .map_err(|_| FuzzamotoReproducerError::FailedToSpawnScenarioCommand)?;
+        let pid = child.id();
 
         // Get stdin handle and write test case contents
         if let Some(mut stdin) = child.stdin.take() {
@@ -116,10 +118,33 @@ impl FuzzamotoReproducer {
             drop(stdin);
         }
 
-        let status = child
-            .wait()
-            .await
-            .map_err(|_| FuzzamotoReproducerError::FailedToWaitOnScenarioCommand)?;
+        // Well above the fuzzer's hang threshold, as this includes bitcoind startup.
+        const REPRO_TIMEOUT: std::time::Duration = std::time::Duration::from_secs(60);
+
+        let status = match tokio::time::timeout(REPRO_TIMEOUT, child.wait()).await {
+            Ok(status) => {
+                status.map_err(|_| FuzzamotoReproducerError::FailedToWaitOnScenarioCommand)?
+            }
+            Err(_) => {
+                // Kill the whole group (scenario and bitcoind), then reap.
+                if let Some(pid) = pid {
+                    let _ = std::process::Command::new("kill")
+                        .args(["-KILL", "--", &format!("-{}", pid)])
+                        .status();
+                }
+                let _ = child.wait().await;
+
+                let trace = tokio::fs::read(&output_path)
+                    .await
+                    .map_err(|_| FuzzamotoReproducerError::FailedToReadOutputFile)?;
+
+                return Ok(ReproducedSolution {
+                    cause: SolutionCause::Timeout,
+                    input: test_case_bytes,
+                    trace,
+                });
+            }
+        };
 
         if !last_exec {
             if let Some(101) = status.code() {
